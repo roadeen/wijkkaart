@@ -1,0 +1,6 @@
+credentials.json
+*.json
+.venv/
+__pycache__/
+site/
+*.xlsx

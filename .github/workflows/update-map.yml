@@ -2,37 +2,54 @@ name: Update Map
 
 on:
   schedule:
-    # Runs every hour (adjust as needed)
-    - cron: '0 * * * *'  # Every hour at minute 0
-    # Alternative schedules:
-    # - cron: '*/30 * * * *'  # Every 30 minutes
-    # - cron: '0 */2 * * *'   # Every 2 hours
-    # - cron: '0 8,12,16,20 * * *'  # At 8am, 12pm, 4pm, 8pm
-  
-  # Allow manual trigger
-  workflow_dispatch:
+    - cron: '0 * * * *'   # elk uur (alleen op main)
+  workflow_dispatch:       # handmatig starten via het tabblad Actions
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  update-map:
+  build:
     runs-on: ubuntu-latest
-    
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-      
-      - name: Set up Python
-        uses: actions/setup-python@v4
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
-      
+          python-version: '3.12'
+          cache: pip
+
       - name: Install dependencies
-        run: |
-          pip install pandas folium gspread oauth2client PyGithub
-      
-      - name: Run map generation script
+        run: pip install -r requirements.txt
+
+      - name: Kaart genereren
         env:
-          GITHUB_TOKEN: ${{ secrets.MAP_UPDATE_TOKEN }}
           GOOGLE_CREDENTIALS_JSON: ${{ secrets.GOOGLE_CREDENTIALS_JSON }}
           CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
-        run: |
-          python generate_map.py
+          SHEET_ID: ${{ vars.SHEET_ID }}
+          SHEET_NAME: ${{ vars.SHEET_NAME }}
+        run: python generate_map.py --output site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  # Alleen vanaf main wordt de kaart echt gepubliceerd. Op andere branches
+  # (bv. test-leaflet) wordt de kaart wel gebouwd en als artifact bewaard.
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
